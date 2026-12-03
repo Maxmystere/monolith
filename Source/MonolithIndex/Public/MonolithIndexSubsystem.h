@@ -112,6 +112,11 @@ public:
 
 	// --- Query API (called by MCP actions) ---
 	TArray<FSearchResult> Search(const FString& Query, int32 Limit = 50);
+	/**
+	 * Package dependencies and referencers of an asset, read from the live Asset Registry
+	 * (hard + soft package references), not from the index database. Accepts a package
+	 * path or an object path. Returns null when the registry does not know the package.
+	 */
 	TSharedPtr<FJsonObject> FindReferences(const FString& PackagePath);
 	TArray<FIndexedAsset> FindByType(const FString& AssetClass, int32 Limit = 100, int32 Offset = 0);
 	TSharedPtr<FJsonObject> GetStats();

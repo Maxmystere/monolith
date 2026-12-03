@@ -7,6 +7,7 @@
 #include "Misc/AsyncTaskNotification.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "HAL/Event.h"
 #include "HAL/FileManager.h"
@@ -502,10 +503,89 @@ TArray<FSearchResult> UMonolithIndexSubsystem::Search(const FString& Query, int3
 	return Database->FullTextSearch(Query, Limit);
 }
 
+namespace MonolithIndexReferences
+{
+	// One row per package: its path, the class of its main asset ("" for a package
+	// with no asset, e.g. a /Script module) and the reference strength.
+	static void AppendPackageRows(IAssetRegistry& AR, TArray<FName>&& Packages, const TCHAR* DependencyType, TArray<TSharedPtr<FJsonValue>>& OutRows)
+	{
+		Packages.Sort(FNameLexicalLess());
+		for (const FName& Package : Packages)
+		{
+			FString AssetClass;
+			TArray<FAssetData> Assets;
+			AR.GetAssetsByPackageName(Package, Assets);
+			if (Assets.Num() > 0)
+			{
+				const FName ShortName = FPackageName::GetShortFName(Package);
+				const FAssetData* Main = Assets.FindByPredicate([ShortName](const FAssetData& Asset) { return Asset.AssetName == ShortName; });
+				AssetClass = (Main ? *Main : Assets[0]).AssetClassPath.GetAssetName().ToString();
+			}
+
+			TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+			Row->SetStringField(TEXT("path"), Package.ToString());
+			Row->SetStringField(TEXT("class"), AssetClass);
+			Row->SetStringField(TEXT("type"), DependencyType);
+			OutRows.Add(MakeShared<FJsonValueObject>(Row));
+		}
+	}
+}
+
 TSharedPtr<FJsonObject> UMonolithIndexSubsystem::FindReferences(const FString& PackagePath)
 {
-	if (!Database.IsValid() || !Database->IsOpen()) return nullptr;
-	return Database->FindReferences(PackagePath);
+	// The registry holds the current package graph, so read it directly rather than
+	// the index's dependencies table, which only a full index writes and which goes
+	// stale as soon as assets are added or re-saved.
+	IAssetRegistry* AR = IAssetRegistry::Get();
+	if (!AR) return nullptr;
+
+	FString PackageNameStr = PackagePath;
+	if (PackageNameStr.Contains(TEXT(".")))
+	{
+		PackageNameStr = FPackageName::ObjectPathToPackageName(PackageNameStr);
+	}
+	if (PackageNameStr.IsEmpty()) return nullptr;
+	const FName PackageName(*PackageNameStr);
+
+	TArray<FAssetData> Assets;
+	AR->GetAssetsByPackageName(PackageName, Assets);
+	if (Assets.Num() == 0 && !AR->GetAssetPackageDataCopy(PackageName).IsSet())
+	{
+		return nullptr;
+	}
+
+	using namespace UE::AssetRegistry;
+	auto Query = [AR, PackageName](bool bReferencers, EDependencyQuery Strength)
+	{
+		TArray<FName> Names;
+		if (bReferencers)
+		{
+			AR->GetReferencers(PackageName, Names, EDependencyCategory::Package, Strength);
+		}
+		else
+		{
+			AR->GetDependencies(PackageName, Names, EDependencyCategory::Package, Strength);
+		}
+		return Names;
+	};
+
+	TArray<TSharedPtr<FJsonValue>> DependsOn;
+	MonolithIndexReferences::AppendPackageRows(*AR, Query(false, EDependencyQuery::Hard), TEXT("Hard"), DependsOn);
+	MonolithIndexReferences::AppendPackageRows(*AR, Query(false, EDependencyQuery::Soft), TEXT("Soft"), DependsOn);
+
+	TArray<TSharedPtr<FJsonValue>> ReferencedBy;
+	MonolithIndexReferences::AppendPackageRows(*AR, Query(true, EDependencyQuery::Hard), TEXT("Hard"), ReferencedBy);
+	MonolithIndexReferences::AppendPackageRows(*AR, Query(true, EDependencyQuery::Soft), TEXT("Soft"), ReferencedBy);
+
+	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+	Result->SetArrayField(TEXT("depends_on"), DependsOn);
+	Result->SetArrayField(TEXT("referenced_by"), ReferencedBy);
+	// The registry answers from what it has scanned so far; a mid-scan answer can be short.
+	if (AR->IsLoadingAssets())
+	{
+		Result->SetBoolField(TEXT("asset_registry_loading"), true);
+	}
+	return Result;
 }
 
 TArray<FIndexedAsset> UMonolithIndexSubsystem::FindByType(const FString& AssetClass, int32 Limit, int32 Offset)
@@ -523,7 +603,17 @@ TSharedPtr<FJsonObject> UMonolithIndexSubsystem::GetStats()
 TSharedPtr<FJsonObject> UMonolithIndexSubsystem::GetAssetDetails(const FString& PackagePath)
 {
 	if (!Database.IsValid() || !Database->IsOpen()) return nullptr;
-	return Database->GetAssetDetails(PackagePath);
+	TSharedPtr<FJsonObject> Details = Database->GetAssetDetails(PackagePath);
+
+	// Same source as find_references: the registry, not the index's stale edges.
+	if (Details.IsValid() && Details->HasField(TEXT("asset_name")))
+	{
+		if (TSharedPtr<FJsonObject> Refs = FindReferences(PackagePath))
+		{
+			Details->SetObjectField(TEXT("references"), Refs);
+		}
+	}
+	return Details;
 }
 
 TArray<FIndexedPluginInfo> UMonolithIndexSubsystem::GatherMarketplacePluginPaths() const

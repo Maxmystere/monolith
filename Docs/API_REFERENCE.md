@@ -999,11 +999,11 @@ FTS5 full-text search over indexed asset and graph-node columns. **Not** variabl
 
 ### `project.find_references`
 
-Find all assets that reference or are referenced by the given asset.
+The packages an asset depends on (`depends_on`) and the ones that reference it (`referenced_by`), each row `{path, class, type}` with `type` `Hard` or `Soft`. Read from the live Asset Registry (package category), not the index, so assets added or re-saved since the last full index are current and assets outside the index scope are answered too. `depends_on` includes `/Script/*` modules and engine content; `class` is empty for a package with no asset. `asset_registry_loading: true` is added while the registry is still scanning. A package the registry does not know is an error. Only saved state is known. The offline `monolith_query.exe` version reads the index's `dependencies` table instead, which only a full index writes.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `asset_path` | string | **required** | Package path |
+| `asset_path` | string | **required** | Package path (`/Game/Characters/BP_Hero`); an object path (`/Game/Characters/BP_Hero.BP_Hero`) is also accepted. `package_path` is an alias |
 
 ### `project.find_by_type`
 

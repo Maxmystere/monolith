@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**Behaviour changes in this release:**
+- `project find_references` and the `references` section of `project get_asset_details` now read the live Asset Registry instead of the index. `depends_on` also lists `/Script/*` modules and engine content (empty `class` for a package with no asset), and an asset the registry does not know is an error instead of an empty success.
+
+### Fixed
+
+- **`project find_references` returned no edges for assets added or re-saved after the last full index.** It read the index's `dependencies` table, which only the post-pass of a full index writes: the startup catch-up's dependency step was a stub and the live updates skip `DependencyIndexer`, so a new Blueprint with 2 referencers and 3 dependencies came back as `{"depends_on":[],"referenced_by":[]}` with `success: true`, and older assets kept their edges as of that index. It now asks the Asset Registry (package category, hard and soft references, as the indexer did), which the editor keeps current. It also answers for assets outside the index scope, accepts an object path as well as a package path, sets `asset_registry_loading: true` while the registry is still scanning, and returns `Asset not found in the Asset Registry` for an unknown package (the old "not found" error never fired). `get_asset_details` takes its `references` from the same lookup. The offline `project find_references` (`monolith_query.exe` / `monolith_offline.py`) still reads the table and is as fresh as the last full index. Automation tests `Monolith.Index.FindReferences.*`.
+
 ## [0.25.0] - 2026-11-20
 
 > **Action count is approximate.** **~1,500+ actions across 27 in-tree namespaces** - query `monolith_discover()` for the live figure.

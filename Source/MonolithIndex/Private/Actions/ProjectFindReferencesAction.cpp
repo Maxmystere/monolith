@@ -24,7 +24,7 @@ FMonolithActionResult FProjectFindReferencesAction::Execute(const TSharedPtr<FJs
 	TSharedPtr<FJsonObject> Refs = Subsystem->FindReferences(PackagePath);
 	if (!Refs.IsValid())
 	{
-		return FMonolithActionResult::Error(TEXT("Asset not found in index"));
+		return FMonolithActionResult::Error(FString::Printf(TEXT("Asset not found in the Asset Registry: %s"), *PackagePath));
 	}
 
 	auto Result = MakeShared<FJsonObject>();
@@ -37,6 +37,6 @@ FMonolithActionResult FProjectFindReferencesAction::Execute(const TSharedPtr<FJs
 TSharedPtr<FJsonObject> FProjectFindReferencesAction::GetSchema()
 {
 	return FParamSchemaBuilder()
-		.Required(TEXT("asset_path"), TEXT("string"), TEXT("Package path of the asset (e.g. /Game/Characters/BP_Hero)"))
+		.Required(TEXT("asset_path"), TEXT("string"), TEXT("Package path of the asset (e.g. /Game/Characters/BP_Hero); an object path is also accepted"))
 		.Build();
 }

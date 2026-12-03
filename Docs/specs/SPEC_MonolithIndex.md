@@ -28,7 +28,7 @@
 | `FConfigIndexer` | Config/INI files — sections, keys, values across config hierarchy |
 | `FCppIndexer` | C++ source files — classes, functions, includes (project-level source) |
 | `FGenericAssetIndexer` | StaticMesh, SkeletalMesh, Texture2D, SoundWave, etc. — metadata nodes |
-| `FDependencyIndexer` | Hard + Soft package dependencies (runs after all other indexers) |
+| `FDependencyIndexer` | Hard + Soft package dependencies (runs after all other indexers). Written by a full index only, never by the incremental catch-up or live updates; read only by the offline `monolith_query.exe` `find_references` (the editor action reads the Asset Registry) |
 | `FMonolithIndexNotification` | Slate notification bar with throbber + percentage |
 
 > **Shared read-side serializer (2026-06-07).** The DataAsset indexer's `PropertyToJsonValue` field serializer was deduplicated into the new `FMonolithReflectionReader` helper in `MonolithCore` (see [`SPEC_MonolithCore.md`](SPEC_MonolithCore.md)). The indexer now calls the shared reader instead of carrying its own copy — the same single implementation the Blueprint CDO actions (`get_cdo_properties`) and `seed_data_asset`'s `read_back_values` use, so indexed DataAsset field JSON and live verify-after-write JSON are produced by one code path.
@@ -46,7 +46,7 @@
 | Action | Params | Description |
 |--------|--------|-------------|
 | `search` | `query` (required, max 4096 chars), `limit` (50, clamped 1-1000), `asset_class` (string or array, optional) | FTS5 full-text search over the `fts_assets` and `fts_nodes` columns. **Not** variables or parameters — those are structured rows, reachable via `get_asset_details`. See **Search Error Contract** and **`asset_class` filter** below |
-| `find_references` | `asset_path` (required) | Bidirectional dependency lookup |
+| `find_references` | `asset_path` (required; package or object path) | Bidirectional package dependency lookup (`depends_on`, `referenced_by`; hard + soft) read from the live Asset Registry, not the `dependencies` table, so it is current without a reindex and covers `/Script/*` and assets outside the index scope. Unknown package = error. `get_asset_details` fills its `references` the same way |
 | `find_by_type` | `asset_type` (required), `limit` (100), `offset` (0) | Filter assets by class with pagination |
 | `get_stats` | none | Row counts for all 13 tables + asset class breakdown (top 20) + `skipped_assets` / `skipped_asset_paths` (assets the poison-pill rule dropped from deep indexing — see **Full-Index Resume**) + conditional `level_index_state` while level indexing is interrupted, partial, failed, or degraded |
 | `get_asset_details` | `asset_path` (required) | Deep inspection: nodes, variables, references for a single asset |
