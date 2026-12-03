@@ -30,7 +30,7 @@ All asset paths follow UE content browser format (no .uasset extension):
 | Action | Params | Purpose |
 |--------|--------|---------|
 | `search` | `query` (string), `limit`? (integer) | Full-text search across indexed asset metadata and graph-node metadata |
-| `find_references` | `asset_path` (string) | Find all assets that reference a given asset |
+| `find_references` | `asset_path` (string) | `depends_on` + `referenced_by` (hard/soft package references) from the live Asset Registry, so new and re-saved assets are current. `depends_on` includes `/Script/*` modules (empty `class`) |
 | `find_by_type` | `asset_type` (string), `module`? (string) | List all assets of a specific type, optionally filtered by plugin/module |
 | `get_asset_details` | `asset_path` (string) | Detailed metadata for a specific asset |
 | `get_stats` | _(none)_ | Index statistics — asset counts by type, module_breakdown by plugin, index freshness |
@@ -142,7 +142,7 @@ The index covers these types for `find_by_type`:
 
 - The index is built on first launch and auto-updates — use `monolith_reindex()` to force rebuild
 - FTS5 search covers asset name/class/description/path/module and graph-node name/class/type — not variables, parameters or comments
-- Use `find_references` to understand dependency chains before deleting or renaming assets
+- Use `find_references` to understand dependency chains before deleting or renaming assets. It reads the Asset Registry, not the index, so it needs no reindex; only saved state is known. Offline (`monolith_query.exe`), it reads the index and is as fresh as the last full index
 - Combine with domain-specific tools: search first, then inspect with `blueprint_query`, `material_query`, etc.
 - `get_stats` shows last index time — if stale, trigger `monolith_reindex()`
 - RI reflection tables refresh on Live Coding / lazy first-call; force a project-only rebuild with `reflect_query("rebuild_reflection_index")`
