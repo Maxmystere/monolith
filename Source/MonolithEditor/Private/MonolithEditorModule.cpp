@@ -11,6 +11,8 @@
 #include "MonolithJsonUtils.h"
 #include "MonolithSettings.h"
 #include "PropertyEditorModule.h"
+#include "CoreGlobals.h"
+#include "UObject/UObjectBase.h"
 #include "Misc/OutputDeviceRedirector.h"
 
 // PART C — passive modal watcher.
@@ -234,7 +236,9 @@ void FMonolithEditorModule::ShutdownModule()
 
 	FMonolithToolRegistry::Get().UnregisterNamespace(TEXT("editor"));
 
-	if (FModuleManager::Get().IsModuleLoaded("PropertyEditor"))
+	// On editor exit, modules shut down after every UObject has been destroyed, so StaticClass() points at freed
+	// memory. The property editor is going away too: unregister only when the module is unloaded on its own.
+	if (UObjectInitialized() && !IsEngineExitRequested() && FModuleManager::Get().IsModuleLoaded("PropertyEditor"))
 	{
 		FPropertyEditorModule& PropModule = FModuleManager::GetModuleChecked<FPropertyEditorModule>("PropertyEditor");
 		PropModule.UnregisterCustomClassLayout(UMonolithSettings::StaticClass()->GetFName());
