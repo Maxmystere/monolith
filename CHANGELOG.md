@@ -6,8 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [Unreleased]
-
 ### Added
 
 - **`blueprint get_cdo_properties` takes `only_modified`.** The full list repeats every inherited engine default, so finding what an asset changes meant reading its parent too and comparing by hand. `only_modified: true` returns only the properties whose value differs from the archetype, named in `compared_to`: the parent class CDO for a Blueprint (native or Blueprint parent), the class CDO for a DataAsset or any other asset. Variables the Blueprint adds are always returned. Names requested in `property_names` that are unmodified are listed in `unmodified_property_names`. Automation tests `Monolith.Blueprint.CDOOnlyModified.*`.
