@@ -45,6 +45,7 @@ void FMonolithBlueprintCDOActions::RegisterActions(FMonolithToolRegistry& Regist
 			.Optional(TEXT("name_pattern"), TEXT("string"), TEXT("Only include properties whose name contains this substring (case-insensitive)"), {TEXT("name_filter")})
 			.Optional(TEXT("property_names"), TEXT("array"), TEXT("Only include these properties (case-insensitive exact names). Names that match no property are listed in missing_property_names."))
 			.Optional(TEXT("exclude_categories"), TEXT("array"), TEXT("List of category names to skip entirely (case-insensitive exact match — e.g. [\"Replication\", \"Cooking\", \"HLOD\", \"Lighting\"])"))
+			.Optional(TEXT("only_modified"), TEXT("boolean"), TEXT("If true, return only the properties whose value differs from the archetype: the parent class CDO for a Blueprint (native or Blueprint parent), the class CDO for any other asset. Properties the archetype's class does not have (variables the Blueprint adds) are always returned. The response names the archetype in 'compared_to'; names asked for in property_names that were left out because they are unmodified are listed in 'unmodified_property_names'."), TEXT("false"))
 			.Build());
 
 	Registry.RegisterAction(TEXT("blueprint"), TEXT("set_cdo_property"),
@@ -146,6 +147,22 @@ namespace MonolithCDOInternal
 	TSharedPtr<FJsonValue> PropertyToJsonValue(FProperty* Prop, const void* ValuePtr, const UObject* CDO)
 	{
 		return FMonolithReflectionReader::PropertyToJsonValue(Prop, ValuePtr, CDO);
+	}
+
+	/** True when every element of Prop (a fixed-size C array has ArrayDim > 1) has the same value on both objects. */
+	bool IsSameValue(const FProperty* Prop, const UObject* Object, const UObject* Archetype)
+	{
+		for (int32 Index = 0; Index < Prop->ArrayDim; ++Index)
+		{
+			// PPF_DeepComparison: an instanced subobject is never the archetype's own pointer, so compare
+			// its contents, like the details panel does. The engine applies it to any object reference:
+			// two assets with the same class, short name and contents also count as equal.
+			if (!Prop->Identical_InContainer(Object, Archetype, Index, PPF_DeepComparison))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 }
 
@@ -251,12 +268,21 @@ FMonolithActionResult FMonolithBlueprintCDOActions::HandleGetCDOProperties(const
 		}
 	}
 
+	bool bOnlyModified = false;
+	Params->TryGetBoolField(TEXT("only_modified"), bOnlyModified);
+	const UObject* Archetype = bOnlyModified ? TargetObject->GetArchetype() : nullptr;
+
 	TSharedPtr<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetStringField(TEXT("asset_path"), AssetPath);
+	if (Archetype)
+	{
+		Root->SetStringField(TEXT("compared_to"), Archetype->GetPathName());
+	}
 	Root->SetStringField(TEXT("native_class"), NativeParent ? NativeParent->GetName() : TEXT("Unknown"));
 	Root->SetStringField(TEXT("parent_class"), TargetClass->GetSuperClass() ? TargetClass->GetSuperClass()->GetName() : TEXT("None"));
 
 	TArray<TSharedPtr<FJsonValue>> PropsArr;
+	TArray<TSharedPtr<FJsonValue>> UnmodifiedNames;
 
 	for (TFieldIterator<FProperty> It(TargetClass, EFieldIteratorFlags::IncludeSuper, EFieldIteratorFlags::ExcludeDeprecated); It; ++It)
 	{
@@ -298,6 +324,15 @@ FMonolithActionResult FMonolithBlueprintCDOActions::HandleGetCDOProperties(const
 
 		if (Prop->HasAnyPropertyFlags(CPF_Transient | CPF_DuplicateTransient)) continue;
 
+		if (Archetype && Archetype->GetClass()->IsChildOf(OwnerClass) && MonolithCDOInternal::IsSameValue(Prop, TargetObject, Archetype))
+		{
+			if (PropertyNameSet.Num() > 0)
+			{
+				UnmodifiedNames.Add(MakeShared<FJsonValueString>(Prop->GetName()));
+			}
+			continue;
+		}
+
 		const void* ValuePtr = Prop->ContainerPtrToValuePtr<void>(TargetObject);
 
 		auto PropObj = MakeShared<FJsonObject>();
@@ -306,6 +341,16 @@ FMonolithActionResult FMonolithBlueprintCDOActions::HandleGetCDOProperties(const
 		PropObj->SetStringField(TEXT("category"), Category);
 		PropObj->SetStringField(TEXT("owner_class"), OwnerClass->GetName());
 		PropObj->SetField(TEXT("value"), MonolithCDOInternal::PropertyToJsonValue(Prop, ValuePtr, TargetObject));
+		if (Prop->ArrayDim > 1)
+		{
+			// Fixed-size C array: 'value' is element 0 only, 'elements' holds all of them.
+			TArray<TSharedPtr<FJsonValue>> Elements;
+			for (int32 Index = 0; Index < Prop->ArrayDim; ++Index)
+			{
+				Elements.Add(MonolithCDOInternal::PropertyToJsonValue(Prop, Prop->ContainerPtrToValuePtr<void>(TargetObject, Index), TargetObject));
+			}
+			PropObj->SetArrayField(TEXT("elements"), Elements);
+		}
 
 		if (Prop->HasAnyPropertyFlags(CPF_Net))
 			PropObj->SetBoolField(TEXT("replicated"), true);
@@ -355,6 +400,10 @@ FMonolithActionResult FMonolithBlueprintCDOActions::HandleGetCDOProperties(const
 		if (Suggestions->Values.Num() > 0)
 		{
 			Root->SetObjectField(TEXT("property_name_suggestions"), Suggestions);
+		}
+		if (Archetype)
+		{
+			Root->SetArrayField(TEXT("unmodified_property_names"), UnmodifiedNames);
 		}
 	}
 

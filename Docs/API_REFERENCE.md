@@ -238,7 +238,7 @@ Full read/write access to Blueprint graphs, variables, components, functions, no
 | Dataset — DataAsset (0.15.0) | 1 | `seed_data_asset` (create + bulk-fill in one atomic call) |
 | Dataset — User Defined Struct (0.23.0) | 5 | `get_struct_fields`, `add_struct_field`, `remove_struct_field`, `rename_struct_field`, `set_struct_field_type` |
 | Cross-class / overrides (0.15.0) | 3 | `add_property_access`, `override_parent_function`, `save_dirty_assets` |
-| CDO | 2 | `get_cdo_properties` (filters include `property_names` exact list and `name_pattern` / `name_filter` substring), `set_cdo_property` |
+| CDO | 2 | `get_cdo_properties` (filters include `property_names` exact list and `name_pattern` / `name_filter` substring; `only_modified` keeps the values that differ from the parent class or class defaults), `set_cdo_property` |
 | Templates / spec | 4 | `build_blueprint_from_spec`, `apply_template`, `list_templates`, `compare_blueprints` |
 | Layout | 3 | `auto_layout` (`measured?`), `export_graph`, `measure_graph_nodes` |
 | Pin structure / params | 7 | `split_pin`, `recombine_pin`, `add_pin`, `remove_pin`, `refresh_all_nodes`, `remove_function_param`, `reorder_function_params` |
