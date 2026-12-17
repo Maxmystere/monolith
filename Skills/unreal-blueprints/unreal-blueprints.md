@@ -46,7 +46,7 @@ Also works on: Level Blueprints (map path or `$current`), Widget Blueprints.
 
 | Action | Key Params | Purpose |
 |--------|-----------|---------|
-| `get_cdo_properties` | `asset_path`, `category_filter`? | Read UPROPERTY defaults |
+| `get_cdo_properties` | `asset_path`, `only_modified`?, `property_names`?, `owner_class_filter`?, `category_filter`? | Read UPROPERTY defaults. `only_modified: true` keeps only the values that differ from the parent class (or, for a DataAsset, from its class defaults), plus the Blueprint's own variables. A fixed-size C array has all its values in `elements` (`value` is element 0) |
 | `set_cdo_property` | `asset_path`, `property_name`, `value` | Write CDO property (ImportText) |
 
 ### Discovery (1)
@@ -222,4 +222,5 @@ blueprint_query({ action: "add_node", params: {
 - Compile errors include `node_id` + `graph_name` for targeted debugging.
 - Any `UK2Node_` subclass name works as `node_type` (generic fallback).
 - Use `get_graph_summary` first, then `get_graph_data` with `node_class_filter` for specifics.
+- Read an asset's defaults with `get_cdo_properties` `only_modified: true` first: the full list repeats every inherited engine default. Drop it to read a value left at its default, or before rewriting a whole property with `set_cdo_properties`.
 - Always compile after structural changes.
