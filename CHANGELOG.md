@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The editor could crash on exit in `FMonolithEditorModule::ShutdownModule`.** It looked up `UMonolithSettings::StaticClass()` to unregister the settings page customization, but modules shut down after the engine has destroyed every UObject, so it read freed memory. It now skips that step while the engine is exiting, like the engine's own editor modules.
+
 ## [0.25.0] - 2026-11-20
 
 > **Action count is approximate.** **~1,500+ actions across 27 in-tree namespaces** - query `monolith_discover()` for the live figure.
